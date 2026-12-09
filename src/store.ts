@@ -1,14 +1,14 @@
 // All app state and the pure reducer that changes it. Rank 0 = favorite.
 
-export type Movie = {
-  id: string; // IMDb id, e.g. tt0111161
-  t: string; // title
-  y: number; // year
-  r: number | null; // runtime (min)
-  g: string[]; // genres
-  d: string[]; // directors
-  ir: number; // IMDb rating
-  v: number; // IMDb vote count (our "how likely seen" signal)
+/** One rankable thing (a movie, an artist, ...), already ordered by how likely people know it. */
+export type Item = {
+  id: string;
+  title: string;
+  year?: number;
+  img?: string;
+  lines: string[]; // extra details shown on the card
+  short: string; // one-line summary for lists
+  link?: { label: string; url: string };
 };
 
 /** A movie being placed into the list by binary search over ranked[lo..hi). */
@@ -85,7 +85,8 @@ function insert(state: State, id: string, index: number): State {
 function beginPlacing(state: State, placing: Placement): State {
   const base = { ...state, notSeen: without(state.notSeen, placing.id), skipped: without(state.skipped, placing.id) };
   if (placing.hi === 0) return insert(base, placing.id, 0); // empty list: nothing to compare
-  return { ...base, placing, lastPlaced: null };
+  // Keep the "Placed X at #n" notice while the queue rolls straight into the next comparison.
+  return { ...base, placing, lastPlaced: placing.source === "queue" ? state.lastPlaced : null };
 }
 
 export function reducer(state: State, action: Action): State {
@@ -94,18 +95,23 @@ export function reducer(state: State, action: Action): State {
       return { ...state, phase: state.ranked.length >= ONBOARDING_GOAL ? "main" : "onboarding" };
 
     case "seen": {
-      if (state.placing) return state;
+      // A queue comparison is just a suggestion: anything else the user chooses to rank replaces it.
+      if (state.placing && state.placing.source !== "queue") return state;
       const ranked = without(state.ranked, action.id);
       return beginPlacing({ ...state, ranked }, { id: action.id, lo: 0, hi: ranked.length, source: action.source });
     }
 
-    case "notSeen":
+    case "notSeen": {
       if (state.notSeen.includes(action.id)) return state;
-      return { ...state, notSeen: [...state.notSeen, action.id], skipped: without(state.skipped, action.id), lastPlaced: null };
+      const placing = state.placing?.id === action.id ? null : state.placing;
+      return { ...state, placing, notSeen: [...state.notSeen, action.id], skipped: without(state.skipped, action.id), lastPlaced: null };
+    }
 
-    case "skip":
+    case "skip": {
       if (state.skipped.includes(action.id)) return state;
-      return { ...state, skipped: [...state.skipped, action.id], lastPlaced: null };
+      const placing = state.placing?.id === action.id ? null : state.placing;
+      return { ...state, placing, skipped: [...state.skipped, action.id], lastPlaced: null };
+    }
 
     case "choose": {
       const p = state.placing;
@@ -134,7 +140,7 @@ export function reducer(state: State, action: Action): State {
 
     case "rerank": {
       const prevIndex = state.ranked.indexOf(action.id);
-      if (prevIndex < 0 || state.placing) return state;
+      if (prevIndex < 0 || (state.placing && state.placing.source !== "queue")) return state;
       const ranked = without(state.ranked, action.id);
       return beginPlacing({ ...state, ranked }, { id: action.id, lo: 0, hi: ranked.length, source: "rerank", prevIndex });
     }
@@ -170,11 +176,11 @@ export function reducer(state: State, action: Action): State {
   }
 }
 
-/** Next movie to ask about: the most-voted one the user hasn't answered yet. */
-export function nextInQueue(movies: Movie[], state: State): Movie | undefined {
+/** Next item to ask about: the most popular one the user hasn't answered yet. */
+export function nextInQueue(items: Item[], state: State): Item | undefined {
   const done = new Set([...state.ranked, ...state.notSeen, ...state.skipped]);
   if (state.placing) done.add(state.placing.id);
-  return movies.find((m) => !done.has(m.id));
+  return items.find((m) => !done.has(m.id));
 }
 
 // ---- Undo: a bounded history of past states, kept in memory only. ----
@@ -192,17 +198,19 @@ export function historyReducer(h: History, action: Action | { type: "undo" }): H
   }
   const present = reducer(h.present, action);
   if (present === h.present) return h;
-  const past = UNDOABLE.has(action.type) ? [...h.past, h.present].slice(-50) : h.past;
+  // The queue starting (or dropping) its next comparison happens automatically, so it isn't an undo step.
+  const automatic =
+    (action.type === "seen" && action.source === "queue" && present.placing) ||
+    (action.type === "cancelPlacing" && h.present.placing?.source === "queue");
+  const past = UNDOABLE.has(action.type) && !automatic ? [...h.past, h.present].slice(-50) : h.past;
   return { past, present };
 }
 
 // ---- Persistence ----
 
-const KEY = "reelrank:v1";
-
-export function load(): State {
+export function load(key: string): State {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(key);
     if (raw) return { ...initialState, ...JSON.parse(raw), lastPlaced: null };
   } catch {
     // corrupted storage: start fresh
@@ -210,6 +218,6 @@ export function load(): State {
   return initialState;
 }
 
-export function save(state: State) {
-  localStorage.setItem(KEY, JSON.stringify(state));
+export function save(key: string, state: State) {
+  localStorage.setItem(key, JSON.stringify(state));
 }

@@ -102,3 +102,21 @@ h2 { text-align: center; font-weight: 600; }
   width: 100%; font: inherit; padding: 10px; border-radius: 8px; background: var(--bg);
   color: var(--text); border: 1px solid var(--line); margin-bottom: 12px; resize: vertical;
 }
+
+a.logo { color: var(--text); text-decoration: none; }
+a.logo .muted { font-weight: 400; }
+.categories { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 36px; }
+.category {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; width: 200px; padding: 26px 16px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; color: var(--text); text-decoration: none;
+}
+.category:hover { border-color: var(--accent); }
+.category .emoji { font-size: 2.4rem; }
+.line { display: flex; align-items: center; gap: 12px; }
+.thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }
+.card { text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+.notSeenRow { margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line); width: min(420px, 100%); }
+@media (max-width: 600px) {
+  .toast { left: 12px; right: 12px; transform: none; max-width: none; }
+  .toast span { flex: 1; }
+}

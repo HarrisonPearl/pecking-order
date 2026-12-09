@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initialState, nextInQueue, ONBOARDING_GOAL, pivotIndex, reducer, State, historyReducer, History, Movie } from "./store";
+import { initialState, nextInQueue, ONBOARDING_GOAL, pivotIndex, reducer, State, historyReducer, History, Item } from "./store";
 
 /** Place `id` by answering every comparison according to `taste` (lower = better). */
 function place(state: State, id: string, taste: Record<string, number>, source: "queue" | "search" = "queue") {
@@ -67,9 +67,40 @@ describe("binary insertion", () => {
   });
 });
 
+describe("queue goes straight to comparing", () => {
+  const start: State = { ...initialState, phase: "main", ranked: ["a", "b", "c"] };
+
+  it("haven't-seen during a comparison drops it and marks not seen", () => {
+    let s = reducer(start, { type: "seen", id: "n", source: "queue" });
+    s = reducer(s, { type: "choose", preferNew: true });
+    s = reducer(s, { type: "notSeen", id: "n" });
+    expect(s.placing).toBeNull();
+    expect(s.notSeen).toEqual(["n"]);
+    expect(s.ranked).toEqual(["a", "b", "c"]);
+  });
+
+  it("undo skips the automatic start and returns to the previous answer", () => {
+    let h: History = { past: [], present: start };
+    h = historyReducer(h, { type: "seen", id: "n", source: "queue" }); // automatic
+    expect(h.past.length).toBe(0);
+    while (h.present.placing) h = historyReducer(h, { type: "choose", preferNew: false });
+    const placedAt = h.present.ranked.indexOf("n");
+    h = historyReducer(h, { type: "seen", id: "m", source: "queue" }); // automatic, next item
+    h = historyReducer(h, { type: "undo" });
+    expect(h.present.placing?.id).toBe("n"); // back on n's last comparison
+    expect(placedAt).toBe(3);
+  });
+
+  it("searching for something replaces a pending queue comparison", () => {
+    let s = reducer(start, { type: "seen", id: "n", source: "queue" });
+    s = reducer(s, { type: "seen", id: "x", source: "search" });
+    expect(s.placing?.id).toBe("x");
+  });
+});
+
 describe("queue", () => {
   it("skips answered movies in vote order", () => {
-    const m = (id: string): Movie => ({ id, t: id, y: 2000, r: 90, g: [], d: [], ir: 7, v: 1 });
+    const m = (id: string): Item => ({ id, title: id, lines: [], short: "" });
     const movies = ["a", "b", "c", "d"].map(m);
     const s = { ...initialState, ranked: ["a"], notSeen: ["b"], skipped: ["c"] };
     expect(nextInQueue(movies, s)?.id).toBe("d");
