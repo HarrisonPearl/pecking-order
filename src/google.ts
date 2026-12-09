@@ -95,6 +95,7 @@ export type Restaurant = {
 
 type RawPlace = {
   id: string;
+  location?: LatLng;
   displayName?: { text: string };
   shortFormattedAddress?: string;
   primaryTypeDisplayName?: { text: string };
@@ -172,13 +173,29 @@ export function grid(v: Area["viewport"], n: number): Area["viewport"][] {
   return cells;
 }
 
-/** Up to 20 places of `type` in `circle`, most popular first. */
-export async function popularNearby(type: string, circle: Circle, areaId: string): Promise<Restaurant[]> {
+// Places that contain restaurants but aren't one (malls, food halls, piers...).
+const NOT_RESTAURANTS = [
+  "shopping_mall", "food_court", "market", "casino", "tourist_attraction", "amusement_center", "hotel",
+  "event_venue", "department_store", "supermarket", "grocery_store", "convention_center", "stadium",
+];
+
+const inside = (p: LatLng | undefined, v: Area["viewport"]) =>
+  !p || (p.latitude >= v.low.latitude && p.latitude <= v.high.latitude &&
+         p.longitude >= v.low.longitude && p.longitude <= v.high.longitude);
+
+/**
+ * Up to 20 places of `type` in `circle`, most popular first, keeping only those inside `bounds`
+ * (the circle around an area spills past its edges).
+ */
+export async function popularNearby(type: string, circle: Circle, bounds: Area["viewport"], areaId: string): Promise<Restaurant[]> {
   const r = await call<{ places?: RawPlace[] }>("places:searchNearby", {
-    fieldMask: FIELDS.replace(",nextPageToken", ""),
-    body: { includedTypes: [type], maxResultCount: 20, rankPreference: "POPULARITY", locationRestriction: { circle } },
+    fieldMask: `${FIELDS.replace(",nextPageToken", "")},places.location`,
+    body: {
+      includedTypes: [type], excludedPrimaryTypes: NOT_RESTAURANTS, maxResultCount: 20,
+      rankPreference: "POPULARITY", locationRestriction: { circle },
+    },
   });
-  return (r.places ?? []).map((p) => ({ ...toRestaurant(p), areaId }));
+  return (r.places ?? []).filter((p) => inside(p.location, bounds)).map((p) => ({ ...toRestaurant(p), areaId }));
 }
 
 export const photoUrl = (photo: string, width = 500) => `${BASE}/${photo}/media?maxWidthPx=${width}&key=${KEY}`;

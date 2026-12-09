@@ -21,9 +21,13 @@ const CUISINES = [
 const STEPS = 1 + GRID * GRID + CUISINES.length;
 
 function stepQuery(area: Area, step: number) {
-  if (step === 0) return { type: "restaurant", circle: circleFor(area.viewport) };
-  if (step <= GRID * GRID) return { type: "restaurant", circle: circleFor(grid(area.viewport, GRID)[step - 1]) };
-  return { type: CUISINES[step - 1 - GRID * GRID], circle: circleFor(area.viewport) };
+  const v = area.viewport;
+  if (step === 0) return { type: "restaurant", circle: circleFor(v), bounds: v };
+  if (step <= GRID * GRID) {
+    const cell = grid(v, GRID)[step - 1];
+    return { type: "restaurant", circle: circleFor(cell), bounds: cell };
+  }
+  return { type: CUISINES[step - 1 - GRID * GRID], circle: circleFor(v), bounds: v };
 }
 
 type Cursor = { areaId: string; step: number; done?: boolean };
@@ -100,8 +104,8 @@ export function useRestaurantSource(state: State, enabled: boolean) {
       }));
     try {
       const area = data.areas.find((a) => a.id === cursor.areaId)!;
-      const { type, circle } = stepQuery(area, cursor.step);
-      advance(await popularNearby(type, circle, area.id));
+      const { type, circle, bounds } = stepQuery(area, cursor.step);
+      advance(await popularNearby(type, circle, bounds, area.id));
     } catch (e) {
       if (e instanceof PlacesError && e.status === 400) advance([]); // e.g. a cuisine type Google doesn't know: skip it
       else setError(e instanceof QuotaError ? e.message : `Couldn't load restaurants: ${(e as Error).message}`);
