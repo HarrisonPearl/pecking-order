@@ -105,7 +105,7 @@ export function useRestaurantSource(state: State, enabled: boolean) {
     try {
       const area = data.areas.find((a) => a.id === cursor.areaId)!;
       const { type, circle, bounds } = stepQuery(area, cursor.step);
-      advance(await popularNearby(type, circle, bounds, area.id));
+      advance(await popularNearby(type, circle, bounds, area));
     } catch (e) {
       if (e instanceof PlacesError && e.status === 400) advance([]); // e.g. a cuisine type Google doesn't know: skip it
       else setError(e instanceof QuotaError ? e.message : `Couldn't load restaurants: ${(e as Error).message}`);

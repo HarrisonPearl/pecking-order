@@ -51,7 +51,10 @@ async function call<T>(
 }
 
 type LatLng = { latitude: number; longitude: number };
-export type Area = { id: string; name: string; viewport: { low: LatLng; high: LatLng } };
+/** `kind` (e.g. "sublocality") + `short` (e.g. "Brooklyn") let us check a place's address is really in the area. */
+export type Area = { id: string; name: string; viewport: { low: LatLng; high: LatLng }; kind?: string; short?: string };
+
+const AREA_KINDS = ["neighborhood", "sublocality_level_1", "sublocality", "postal_code", "locality", "administrative_area_level_3"];
 
 export type Suggestion = { placeId: string; text: string };
 
@@ -75,12 +78,13 @@ export async function suggestAreas(input: string, sessionToken: string): Promise
 }
 
 export async function areaFromSuggestion(s: Suggestion, sessionToken: string): Promise<Area> {
-  const r = await call<{ id: string; viewport: Area["viewport"] }>(`places/${s.placeId}`, {
-    fieldMask: "id,viewport",
-    params: { sessionToken },
-    bucket: "suggest",
-  });
-  return { id: r.id, name: s.text, viewport: r.viewport };
+  const r = await call<{ id: string; viewport: Area["viewport"]; types?: string[]; addressComponents?: Component[] }>(
+    `places/${s.placeId}`,
+    { fieldMask: "id,viewport,types,addressComponents", params: { sessionToken }, bucket: "suggest" },
+  );
+  const kind = AREA_KINDS.find((k) => r.types?.includes(k));
+  const short = r.addressComponents?.find((c) => kind && c.types.includes(kind))?.longText;
+  return { id: r.id, name: s.text, viewport: r.viewport, kind, short };
 }
 
 export type Restaurant = {
@@ -93,9 +97,12 @@ export type Restaurant = {
   areaId?: string;
 };
 
+type Component = { longText: string; shortText: string; types: string[] };
+
 type RawPlace = {
   id: string;
   location?: LatLng;
+  addressComponents?: Component[];
   displayName?: { text: string };
   shortFormattedAddress?: string;
   primaryTypeDisplayName?: { text: string };
@@ -176,8 +183,17 @@ export function grid(v: Area["viewport"], n: number): Area["viewport"][] {
 // Places that contain restaurants but aren't one (malls, food halls, piers...).
 const NOT_RESTAURANTS = [
   "shopping_mall", "food_court", "market", "casino", "tourist_attraction", "amusement_center", "hotel",
-  "event_venue", "department_store", "supermarket", "grocery_store", "convention_center", "stadium",
+  "event_venue", "department_store", "supermarket", "grocery_store", "convention_center", "stadium", "movie_theater",
 ];
+
+/** If the place's address names a different borough/neighborhood/city than the area, it's outside. */
+function inArea(p: RawPlace, area: Area) {
+  if (!area.kind || !area.short || !p.addressComponents) return true;
+  const c = p.addressComponents.find((c) => c.types.includes(area.kind!));
+  if (!c) return true;
+  const want = area.short.toLowerCase();
+  return c.longText.toLowerCase() === want || c.shortText.toLowerCase() === want;
+}
 
 const inside = (p: LatLng | undefined, v: Area["viewport"]) =>
   !p || (p.latitude >= v.low.latitude && p.latitude <= v.high.latitude &&
@@ -187,15 +203,17 @@ const inside = (p: LatLng | undefined, v: Area["viewport"]) =>
  * Up to 20 places of `type` in `circle`, most popular first, keeping only those inside `bounds`
  * (the circle around an area spills past its edges).
  */
-export async function popularNearby(type: string, circle: Circle, bounds: Area["viewport"], areaId: string): Promise<Restaurant[]> {
+export async function popularNearby(type: string, circle: Circle, bounds: Area["viewport"], area: Area): Promise<Restaurant[]> {
   const r = await call<{ places?: RawPlace[] }>("places:searchNearby", {
-    fieldMask: `${FIELDS.replace(",nextPageToken", "")},places.location`,
+    fieldMask: `${FIELDS.replace(",nextPageToken", "")},places.location,places.addressComponents`,
     body: {
       includedTypes: [type], excludedPrimaryTypes: NOT_RESTAURANTS, maxResultCount: 20,
       rankPreference: "POPULARITY", locationRestriction: { circle },
     },
   });
-  return (r.places ?? []).filter((p) => inside(p.location, bounds)).map((p) => ({ ...toRestaurant(p), areaId }));
+  return (r.places ?? [])
+    .filter((p) => inside(p.location, bounds) && inArea(p, area))
+    .map((p) => ({ ...toRestaurant(p), areaId: area.id }));
 }
 
 export const photoUrl = (photo: string, width = 500) => `${BASE}/${photo}/media?maxWidthPx=${width}&key=${KEY}`;
