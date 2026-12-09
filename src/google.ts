@@ -83,7 +83,7 @@ export async function areaFromSuggestion(s: Suggestion, sessionToken: string): P
     { fieldMask: "id,viewport,types,addressComponents", params: { sessionToken }, bucket: "suggest" },
   );
   const kind = AREA_KINDS.find((k) => r.types?.includes(k));
-  const short = r.addressComponents?.find((c) => kind && c.types.includes(kind))?.longText;
+  const short = r.addressComponents?.find((c) => kind && c.types?.includes(kind))?.longText;
   return { id: r.id, name: s.text, viewport: r.viewport, kind, short };
 }
 
@@ -97,7 +97,7 @@ export type Restaurant = {
   areaId?: string;
 };
 
-type Component = { longText: string; shortText: string; types: string[] };
+type Component = { longText?: string; shortText?: string; types?: string[] };
 
 type RawPlace = {
   id: string;
@@ -189,10 +189,10 @@ const NOT_RESTAURANTS = [
 /** If the place's address names a different borough/neighborhood/city than the area, it's outside. */
 function inArea(p: RawPlace, area: Area) {
   if (!area.kind || !area.short || !p.addressComponents) return true;
-  const c = p.addressComponents.find((c) => c.types.includes(area.kind!));
+  const c = p.addressComponents.find((c) => c.types?.includes(area.kind!));
   if (!c) return true;
   const want = area.short.toLowerCase();
-  return c.longText.toLowerCase() === want || c.shortText.toLowerCase() === want;
+  return c.longText?.toLowerCase() === want || c.shortText?.toLowerCase() === want;
 }
 
 const inside = (p: LatLng | undefined, v: Area["viewport"]) =>
