@@ -305,7 +305,9 @@ function Compare({ cat, state, byId, dispatch }: { cat: Category; state: State; 
       <p className="muted small">At most {left} more {left === 1 ? "question" : "questions"} for this one.</p>
       {fromQueue && (
         <div className="actions notSeenRow">
-          <button onClick={notSeen}>{cat.haventLabel} <kbd>N</kbd></button>
+          <button onClick={notSeen} title={`${cat.haventFor} ${item.title}`}>
+            {cat.haventFor} <i>{shorten(item.title)}</i> <kbd>N</kbd>
+          </button>
           <button className="ghost" onClick={skip} title="Not sure / don't remember it well enough">Skip <kbd>S</kbd></button>
         </div>
       )}
@@ -313,6 +315,9 @@ function Compare({ cat, state, byId, dispatch }: { cat: Category; state: State; 
     </div>
   );
 }
+
+/** Keep long names (some restaurants have very long ones) to one line on a phone. */
+const shorten = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
 function UndoLink({ dispatch }: { dispatch: Dispatch }) {
   return <button className="link small" onClick={() => dispatch({ type: "undo" })}>↶ Undo last answer <kbd>Z</kbd></button>;

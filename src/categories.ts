@@ -16,7 +16,8 @@ export type Category = {
   queueQuestion: string; // "Have you seen this?"
   knowLabel: string; // "Seen it"
   unknownLabel: string; // "Not seen"
-  haventLabel: string; // "Haven't seen it", under a comparison
+  haventLabel: string; // "Haven't seen it", in instructions
+  haventFor: string; // "Haven't seen", followed by the item's name on the button under a comparison
   unknownStatus: string; // shown in search results
   orderNote: string; // how the queue is ordered, for the welcome screen
   credit: string; // data attribution for the footer
@@ -53,6 +54,7 @@ export const CATEGORIES: Category[] = [
     knowLabel: "Seen it",
     unknownLabel: "Not seen",
     haventLabel: "Haven't seen it",
+    haventFor: "Haven't seen",
     unknownStatus: "Not seen",
     orderNote: "starting with the ones most people have seen",
     credit: "Movie data from IMDb's public datasets (non-commercial use).",
@@ -81,6 +83,7 @@ export const CATEGORIES: Category[] = [
     knowLabel: "I know them",
     unknownLabel: "Don't know them",
     haventLabel: "Don't know them",
+    haventFor: "Don't know",
     unknownStatus: "Don't know",
     orderNote: "starting with the ones most people know",
     credit: "Artist data from ListenBrainz and Deezer.",
@@ -97,6 +100,7 @@ export const CATEGORIES: Category[] = [
     knowLabel: "Been here",
     unknownLabel: "Haven't been",
     haventLabel: "Haven't been here",
+    haventFor: "Haven't been to",
     unknownStatus: "Not been",
     orderNote: "starting with the best-known places in the areas you pick",
     credit: "Restaurant data from Google Maps.",
