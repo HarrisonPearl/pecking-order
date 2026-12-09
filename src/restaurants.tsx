@@ -5,6 +5,7 @@ import {
   Area, areaFromSuggestion, circleFor, grid, photoUrl, PlacesError, popularNearby, QuotaError, Restaurant,
   searchRestaurants, Suggestion, suggestAreas,
 } from "./google";
+import { deprioritizeChains } from "./chains";
 import type { Item, State } from "./store";
 
 // Each step fetches the 20 most popular places of one kind in one part of an area. Steps run in this order:
@@ -80,7 +81,7 @@ export function useRestaurantSource(state: State, enabled: boolean) {
 
   const areaIds = useMemo(() => new Set(data.areas.map((a) => a.id)), [data.areas]);
   const items = useMemo(
-    () => data.pool.filter((r) => !r.areaId || areaIds.has(r.areaId)).map(restaurantItem),
+    () => deprioritizeChains(data.pool.filter((r) => !r.areaId || areaIds.has(r.areaId)), (r) => r.name).map(restaurantItem),
     [data.pool, areaIds],
   );
   const byId = useMemo(() => new Map([...data.pool, ...data.extra].map((r) => [r.id, restaurantItem(r)])), [data]);
