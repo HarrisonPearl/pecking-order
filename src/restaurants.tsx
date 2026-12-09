@@ -1,23 +1,36 @@
 // Restaurants: unlike movies/artists there's no fixed list. The user picks areas, and we fetch
 // restaurants from Google for those areas as the queue runs low, best-known first.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Area, areaFromSuggestion, photoUrl, QuotaError, Restaurant, searchRestaurants, Suggestion, suggestAreas } from "./google";
+import {
+  Area, areaFromSuggestion, circleFor, grid, photoUrl, PlacesError, popularNearby, QuotaError, Restaurant,
+  searchRestaurants, Suggestion, suggestAreas,
+} from "./google";
 import type { Item, State } from "./store";
 
-// Searches run per area in this order; each gives up to 60 results over 3 pages.
-const QUERIES = [
-  "restaurants", "popular restaurants", "pizza", "sushi", "mexican restaurant", "italian restaurant",
-  "chinese restaurant", "thai restaurant", "indian restaurant", "burgers", "brunch", "ramen",
-  "korean restaurant", "steakhouse", "seafood restaurant", "vietnamese restaurant", "mediterranean restaurant",
-  "bbq", "tacos", "japanese restaurant", "french restaurant", "middle eastern restaurant", "vegetarian restaurant",
-  "fine dining",
+// Each step fetches the 20 most popular places of one kind in one part of an area. Steps run in this order:
+// the whole area, then each ninth of it (local favorites), then each cuisine across the whole area.
+const GRID = 3;
+const CUISINES = [
+  "pizza_restaurant", "sushi_restaurant", "mexican_restaurant", "italian_restaurant", "chinese_restaurant",
+  "thai_restaurant", "indian_restaurant", "hamburger_restaurant", "brunch_restaurant", "ramen_restaurant",
+  "korean_restaurant", "steak_house", "seafood_restaurant", "vietnamese_restaurant", "mediterranean_restaurant",
+  "barbecue_restaurant", "japanese_restaurant", "french_restaurant", "middle_eastern_restaurant",
+  "vegetarian_restaurant", "american_restaurant", "greek_restaurant", "spanish_restaurant",
+  "breakfast_restaurant", "fine_dining_restaurant", "bar_and_grill",
 ];
+const STEPS = 1 + GRID * GRID + CUISINES.length;
 
-type Cursor = { areaId: string; q: number; page?: string; done?: boolean };
+function stepQuery(area: Area, step: number) {
+  if (step === 0) return { type: "restaurant", circle: circleFor(area.viewport) };
+  if (step <= GRID * GRID) return { type: "restaurant", circle: circleFor(grid(area.viewport, GRID)[step - 1]) };
+  return { type: CUISINES[step - 1 - GRID * GRID], circle: circleFor(area.viewport) };
+}
+
+type Cursor = { areaId: string; step: number; done?: boolean };
 /** pool: queue order. extra: found by searching, rankable but never queued. */
 export type RestaurantData = { areas: Area[]; pool: Restaurant[]; extra: Restaurant[]; cursors: Cursor[] };
 
-const DATA_KEY = "reelrank:restaurants:data:v1";
+const DATA_KEY = "reelrank:restaurants:data:v2";
 const emptyData: RestaurantData = { areas: [], pool: [], extra: [], cursors: [] };
 
 function loadData(): RestaurantData {
@@ -77,21 +90,21 @@ export function useRestaurantSource(state: State, enabled: boolean) {
     if (!cursor || busy.current) return;
     busy.current = true;
     setLoadingMore(true);
-    try {
-      const area = data.areas.find((a) => a.id === cursor.areaId)!;
-      const { places, next } = await searchRestaurants(QUERIES[cursor.q], { area, pageToken: cursor.page });
+    const advance = (places: Restaurant[]) =>
       setData((d) => ({
         ...d,
         pool: merge(d, places),
-        cursors: d.cursors.map((c) => {
-          if (c.areaId !== cursor.areaId) return c;
-          if (next) return { ...c, page: next };
-          const q = c.q + 1;
-          return { areaId: c.areaId, q, done: q >= QUERIES.length };
-        }),
+        cursors: d.cursors.map((c) =>
+          c.areaId === cursor.areaId ? { ...c, step: c.step + 1, done: c.step + 1 >= STEPS } : c,
+        ),
       }));
+    try {
+      const area = data.areas.find((a) => a.id === cursor.areaId)!;
+      const { type, circle } = stepQuery(area, cursor.step);
+      advance(await popularNearby(type, circle, area.id));
     } catch (e) {
-      setError(e instanceof QuotaError ? e.message : `Couldn't load restaurants: ${(e as Error).message}`);
+      if (e instanceof PlacesError && e.status === 400) advance([]); // e.g. a cuisine type Google doesn't know: skip it
+      else setError(e instanceof QuotaError ? e.message : `Couldn't load restaurants: ${(e as Error).message}`);
     } finally {
       busy.current = false;
       setLoadingMore(false);
@@ -107,7 +120,7 @@ export function useRestaurantSource(state: State, enabled: boolean) {
     setData((d) =>
       d.areas.some((a) => a.id === area.id)
         ? d
-        : { ...d, areas: [...d.areas, area], cursors: [...d.cursors.filter((c) => c.areaId !== area.id), { areaId: area.id, q: 0 }] },
+        : { ...d, areas: [...d.areas, area], cursors: [...d.cursors.filter((c) => c.areaId !== area.id), { areaId: area.id, step: 0 }] },
     );
   const removeArea = (id: string) => setData((d) => ({ ...d, areas: d.areas.filter((a) => a.id !== id) }));
 

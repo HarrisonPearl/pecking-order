@@ -32,7 +32,8 @@ python3 -I scripts/build_artists.py public/artists.json 4000
 ### Restaurants
 Fetched live from Google Places API (New) for the areas the user picks: no fixed list, since Google's terms
 don't allow storing its data. Needs `VITE_GOOGLE_MAPS_KEY` at build time (GitHub repo variable `GOOGLE_MAPS_KEY`
-for the deployed site). Only "Pro" fields are requested (no ratings or review counts) to stay in the cheaper
+for the deployed site). The queue uses Nearby Search ranked by popularity (whole area, then a 3×3 grid, then per cuisine); search
+by name uses Text Search. Only "Pro" fields are requested (no ratings or review counts) to stay in the cheaper
 tier, and each browser has a daily cap on Google requests (`src/google.ts`).
 For local dev: `VITE_GOOGLE_MAPS_KEY=... npm run dev` (the key must allow `localhost`).
 

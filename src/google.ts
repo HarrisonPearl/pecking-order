@@ -15,6 +15,12 @@ export class QuotaError extends Error {
   }
 }
 
+export class PlacesError extends Error {
+  constructor(public status: number) {
+    super(`Google Places error ${status}`);
+  }
+}
+
 function spend(bucket: Bucket) {
   const key = `po:google:${bucket}:${new Date().toISOString().slice(0, 10)}`;
   const used = Number(localStorage.getItem(key) ?? 0);
@@ -39,7 +45,8 @@ async function call<T>(
     },
     body: init.body ? JSON.stringify(init.body) : undefined,
   });
-  if (!res.ok) throw new Error(`Google Places error ${res.status}`);
+  if (res.status === 429) throw new QuotaError();
+  if (!res.ok) throw new PlacesError(res.status);
   return res.json();
 }
 
@@ -121,16 +128,57 @@ export async function searchRestaurants(
       ...(near && !area ? { locationBias: { rectangle: near.viewport } } : {}),
     },
   });
-  const places = (r.places ?? []).map((p) => ({
-    id: p.id,
-    name: p.displayName?.text ?? "Unnamed",
-    address: p.shortFormattedAddress ?? "",
-    kind: p.primaryTypeDisplayName?.text ?? "Restaurant",
-    photo: p.photos?.[0]?.name,
-    maps: p.googleMapsUri,
-    areaId: area?.id,
-  }));
+  const places = (r.places ?? []).map((p) => ({ ...toRestaurant(p), areaId: area?.id }));
   return { places, next: r.nextPageToken };
+}
+
+const toRestaurant = (p: RawPlace): Restaurant => ({
+  id: p.id,
+  name: p.displayName?.text ?? "Unnamed",
+  address: p.shortFormattedAddress ?? "",
+  kind: p.primaryTypeDisplayName?.text ?? "Restaurant",
+  photo: p.photos?.[0]?.name,
+  maps: p.googleMapsUri,
+});
+
+export type Circle = { center: LatLng; radius: number };
+
+/** Distance in meters between two points. */
+function meters(a: LatLng, b: LatLng) {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.latitude - a.latitude);
+  const dLng = rad(b.longitude - a.longitude);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+
+/** The circle around a viewport (Nearby Search only takes circles, max 50 km). */
+export function circleFor(v: Area["viewport"]): Circle {
+  const center = { latitude: (v.low.latitude + v.high.latitude) / 2, longitude: (v.low.longitude + v.high.longitude) / 2 };
+  return { center, radius: Math.min(50000, Math.max(300, meters(v.low, v.high) / 2)) };
+}
+
+/** Split a viewport into n×n smaller viewports. */
+export function grid(v: Area["viewport"], n: number): Area["viewport"][] {
+  const dLat = (v.high.latitude - v.low.latitude) / n;
+  const dLng = (v.high.longitude - v.low.longitude) / n;
+  const cells = [];
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++)
+      cells.push({
+        low: { latitude: v.low.latitude + i * dLat, longitude: v.low.longitude + j * dLng },
+        high: { latitude: v.low.latitude + (i + 1) * dLat, longitude: v.low.longitude + (j + 1) * dLng },
+      });
+  return cells;
+}
+
+/** Up to 20 places of `type` in `circle`, most popular first. */
+export async function popularNearby(type: string, circle: Circle, areaId: string): Promise<Restaurant[]> {
+  const r = await call<{ places?: RawPlace[] }>("places:searchNearby", {
+    fieldMask: FIELDS.replace(",nextPageToken", ""),
+    body: { includedTypes: [type], maxResultCount: 20, rankPreference: "POPULARITY", locationRestriction: { circle } },
+  });
+  return (r.places ?? []).map((p) => ({ ...toRestaurant(p), areaId }));
 }
 
 export const photoUrl = (photo: string, width = 500) => `${BASE}/${photo}/media?maxWidthPx=${width}&key=${KEY}`;
