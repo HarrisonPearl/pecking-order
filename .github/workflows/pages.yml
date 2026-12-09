@@ -25,6 +25,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # Public browser key, locked to this site and the Places API in Google Cloud. Empty = restaurants "coming soon".
+          VITE_GOOGLE_MAPS_KEY: ${{ vars.GOOGLE_MAPS_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

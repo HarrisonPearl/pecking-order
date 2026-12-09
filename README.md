@@ -1,6 +1,6 @@
 # Pecking Order
 
-Rank your favorites (movies, music artists) with quick head-to-head choices. Each one you know is placed into
+Rank your favorites (movies, music artists, restaurants) with quick head-to-head choices. Each one you know is placed into
 your list by binary search, so a list of 100 needs about 7 questions per new entry.
 Each category has its own list, saved separately in the browser. Plan: `docs/plan.md`.
 
@@ -29,12 +29,20 @@ Both APIs are public with no key. Rebuild (about 20 minutes, rate-limited):
 python3 -I scripts/build_artists.py public/artists.json 4000
 ```
 
+### Restaurants
+Fetched live from Google Places API (New) for the areas the user picks: no fixed list, since Google's terms
+don't allow storing its data. Needs `VITE_GOOGLE_MAPS_KEY` at build time (GitHub repo variable `GOOGLE_MAPS_KEY`
+for the deployed site). Only "Pro" fields are requested (no ratings or review counts) to stay in the cheaper
+tier, and each browser has a daily cap on Google requests (`src/google.ts`).
+For local dev: `VITE_GOOGLE_MAPS_KEY=... npm run dev` (the key must allow `localhost`).
+
 ## Adding a category
 Add an entry to `src/categories.ts` (data file, wording, storage key, and how to turn the raw data into items)
 and a script that builds the data file, most-known first.
 
 ## Layout
 - `src/categories.ts`: per-category data and wording.
+- `src/google.ts`, `src/restaurants.tsx`: Google Places client, area picker and live restaurant queue.
 - `src/store.ts`: all state and the pure reducer (binary insertion, re-rank, notes, undo, localStorage).
 - `src/App.tsx`: the screens (welcome, have-you-seen queue, comparison, top-10 milestone, search, list).
 

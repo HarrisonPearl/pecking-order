@@ -33,5 +33,7 @@ Letterboxd has no open API (access is by application only), so this works throug
 - Shareable top-10 image. Later: compare lists with a friend.
 
 ## 5. More categories
-- Music artists (in progress). Others to consider: TV shows, albums, books, video games.
+- Done: music artists, restaurants (Google Places, by area).
+- Restaurants next: filter/group the ranked list by area; "places near me"; cut photo costs (smaller images,
+  or photos only on request) if usage grows. Others to consider: TV shows, albums, books, video games.
 - Use users' "seen / not seen" answers to improve the "most likely known" order for everyone.

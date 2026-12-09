@@ -120,3 +120,18 @@ a.logo .muted { font-weight: 400; }
   .toast { left: 12px; right: 12px; transform: none; max-width: none; }
   .toast span { flex: 1; }
 }
+.category.disabled { opacity: 0.5; }
+.error { color: var(--danger); }
+.areaPicker { max-width: 460px; margin: 0 auto 24px; text-align: left; }
+.areaPicker input, .searchForm input {
+  width: 100%; font: inherit; font-size: 1.05rem; padding: 12px 14px; border-radius: 10px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line);
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 4px 4px 12px; }
+.chip button { padding: 2px 8px; border: none; }
+.suggestions { list-style: none; padding: 0; margin: 6px 0 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.suggestions button { width: 100%; text-align: left; border: none; border-radius: 0; border-bottom: 1px solid var(--line); }
+.searchForm { display: flex; gap: 8px; }
+.areasTab { text-align: center; }
+.welcome h3 { margin-top: 28px; }

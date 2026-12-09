@@ -9,9 +9,10 @@ export type Category = {
   emoji: string;
   noun: string; // "movie"
   plural: string; // "movies"
-  dataUrl: string;
+  kind?: "restaurants"; // fetched live per area, instead of a fixed list
+  dataUrl?: string;
   storageKey: string;
-  toItems: (raw: unknown) => Item[];
+  toItems?: (raw: unknown) => Item[];
   queueQuestion: string; // "Have you seen this?"
   knowLabel: string; // "Seen it"
   unknownLabel: string; // "Not seen"
@@ -83,6 +84,22 @@ export const CATEGORIES: Category[] = [
     unknownStatus: "Don't know",
     orderNote: "starting with the ones most people know",
     credit: "Artist data from ListenBrainz and Deezer.",
+  },
+  {
+    key: "restaurants",
+    kind: "restaurants",
+    name: "Restaurants",
+    emoji: "🍽️",
+    noun: "restaurant",
+    plural: "restaurants",
+    storageKey: "reelrank:restaurants:v1",
+    queueQuestion: "Have you eaten here?",
+    knowLabel: "Been here",
+    unknownLabel: "Haven't been",
+    haventLabel: "Haven't been here",
+    unknownStatus: "Not been",
+    orderNote: "starting with the best-known places in the areas you pick",
+    credit: "Restaurant data from Google Maps.",
   },
 ];
 

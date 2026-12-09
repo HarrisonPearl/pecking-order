@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { ReactNode, useEffect, useMemo, useReducer, useState } from "react";
 import { APP_NAME, Category, CATEGORIES, categoryByKey } from "./categories";
+import { hasGoogleKey } from "./google";
+import { AreaPicker, useRestaurantSource } from "./restaurants";
 import {
   Action, comparisonsLeft, historyReducer, Item, load, nextInQueue, ONBOARDING_GOAL, pivotIndex, save, State,
 } from "./store";
 
-type Tab = "rank" | "search" | "list";
+type Tab = "rank" | "search" | "list" | "areas";
 type Dispatch = (a: Action | { type: "undo" }) => void;
 
 function useHash() {
@@ -31,6 +33,15 @@ function Home() {
         <div className="categories">
           {CATEGORIES.map((c) => {
             const n = load(c.storageKey).ranked.length;
+            if (c.kind === "restaurants" && !hasGoogleKey) {
+              return (
+                <div key={c.key} className="category disabled">
+                  <span className="emoji">{c.emoji}</span>
+                  <b>{c.name}</b>
+                  <span className="muted small">Coming soon</span>
+                </div>
+              );
+            }
             return (
               <a key={c.key} className="category" href={`#/${c.key}`}>
                 <span className="emoji">{c.emoji}</span>
@@ -48,28 +59,55 @@ function Home() {
 
 const article = (noun: string) => (/^[aeiou]/.test(noun) ? "an" : "a");
 
-function CategoryApp({ cat }: { cat: Category }) {
+/** Fixed lists (movies, artists) shipped as a JSON file. Pass null to skip loading. */
+function useStaticSource(cat: Category | null) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!cat?.dataUrl || !cat.toItems) return;
+    fetch(cat.dataUrl)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((raw) => setItems(cat.toItems!(raw)))
+      .catch((e) => setError(String(e)));
+  }, [cat]);
+  const byId = useMemo(() => new Map((items ?? []).map((m) => [m.id, m])), [items]);
+  return { items, byId, error };
+}
+
+function CategoryApp({ cat }: { cat: Category }) {
   const [h, dispatch] = useReducer(historyReducer, undefined, () => ({ past: [], present: load(cat.storageKey) }));
   const [tab, setTab] = useState<Tab>("rank");
   const [noteFor, setNoteFor] = useState<string | null>(null);
   const state = h.present;
-
-  useEffect(() => {
-    fetch(cat.dataUrl)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((raw) => setItems(cat.toItems(raw)))
-      .catch((e) => setError(String(e)));
-  }, [cat]);
   useEffect(() => save(cat.storageKey, state), [cat, state]);
 
-  const byId = useMemo(() => new Map((items ?? []).map((m) => [m.id, m])), [items]);
+  const isRestaurants = cat.kind === "restaurants";
+  const fixed = useStaticSource(isRestaurants ? null : cat);
+  const rest = useRestaurantSource(state, isRestaurants);
+  const items = isRestaurants ? rest.items : fixed.items;
+  const byId = isRestaurants ? rest.byId : fixed.byId;
 
-  if (error) return <div className="center">Couldn't load the {cat.noun} list ({error}).</div>;
+  if (fixed.error) return <div className="center">Couldn't load the {cat.noun} list ({fixed.error}).</div>;
   if (!items) return <div className="center muted">Loading {cat.plural}…</div>;
 
-  if (state.phase === "welcome") return <Welcome cat={cat} onStart={() => dispatch({ type: "start" })} />;
+  const areaPicker = <AreaPicker areas={rest.areas} onAdd={rest.addArea} onRemove={rest.removeArea} />;
+
+  if (state.phase === "welcome") {
+    return isRestaurants ? (
+      <Welcome cat={cat} onStart={() => dispatch({ type: "start" })} canStart={rest.areas.length > 0}>
+        <h3>Where do you eat?</h3>
+        {areaPicker}
+      </Welcome>
+    ) : (
+      <Welcome cat={cat} onStart={() => dispatch({ type: "start" })} />
+    );
+  }
+
+  const emptyQueue = !isRestaurants ? undefined
+    : rest.error ? <div className="center">{rest.error} <button className="link" onClick={rest.clearError}>Try again</button></div>
+    : !rest.areas.length ? <div className="center">Add an area to get restaurants. {areaPicker}</div>
+    : !rest.exhausted || rest.loadingMore ? <div className="center muted">Finding restaurants…</div>
+    : undefined;
 
   const onboarding = state.phase === "onboarding";
   const queuePlacing = state.placing?.source === "queue";
@@ -88,15 +126,29 @@ function CategoryApp({ cat }: { cat: Category }) {
       />
     );
   } else if (onboarding || tab === "rank") {
-    body = <Queue cat={cat} state={state} items={items} dispatch={dispatch} />;
+    body = <Queue cat={cat} state={state} items={items} dispatch={dispatch} empty={emptyQueue} />;
   } else if (tab === "search") {
-    body = <Search cat={cat} state={state} items={items} dispatch={dispatch} />;
+    body = isRestaurants
+      ? <RemoteSearch cat={cat} state={state} search={rest.search} dispatch={dispatch} />
+      : <Search cat={cat} state={state} items={items} dispatch={dispatch} />;
+  } else if (tab === "areas") {
+    body = (
+      <div className="areasTab">
+        <h2>Your areas</h2>
+        <p className="muted">We'll find restaurants in these places. Your ranked list keeps everything either way.</p>
+        {areaPicker}
+      </div>
+    );
   } else {
     body = <RankedList state={state} byId={byId} dispatch={dispatch} onNote={setNoteFor} />;
   }
 
+  const tabs: Tab[] = isRestaurants ? ["rank", "search", "list", "areas"] : ["rank", "search", "list"];
   const tabLabel = (t: Tab) =>
-    t === "rank" ? "Rank more" : t === "search" ? `Find ${article(cat.noun)} ${cat.noun}` : `My list (${state.ranked.length})`;
+    t === "rank" ? "Rank more"
+    : t === "search" ? `Find ${article(cat.noun)} ${cat.noun}`
+    : t === "areas" ? `Areas (${rest.areas.length})`
+    : `My list (${state.ranked.length})`;
 
   return (
     <div className="app">
@@ -109,7 +161,7 @@ function CategoryApp({ cat }: { cat: Category }) {
           </div>
         ) : (
           <nav>
-            {(["rank", "search", "list"] as Tab[]).map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t}
                 className={tab === t ? "active" : ""}
@@ -149,7 +201,9 @@ function CategoryApp({ cat }: { cat: Category }) {
   );
 }
 
-function Welcome({ cat, onStart }: { cat: Category; onStart: () => void }) {
+function Welcome({ cat, onStart, canStart = true, children }: {
+  cat: Category; onStart: () => void; canStart?: boolean; children?: ReactNode;
+}) {
   return (
     <div className="app">
       <div className="welcome">
@@ -160,7 +214,8 @@ function Welcome({ cat, onStart }: { cat: Category; onStart: () => void }) {
           <li>Pick which of two you like more, a few times, until each one finds its spot. Don't know one? Tap “{cat.haventLabel}”.</li>
           <li>Rank 10 to get your starting top 10. Then keep going, or look up any {cat.noun} you want to add.</li>
         </ol>
-        <button className="primary big" onClick={onStart}>Dive in</button>
+        {children}
+        <button className="primary big" onClick={onStart} disabled={!canStart}>Dive in</button>
         <p><a href="#/" className="small">← All categories</a></p>
       </div>
     </div>
@@ -180,7 +235,9 @@ function useKeys(handlers: Record<string, () => void>) {
   });
 }
 
-function Queue({ cat, state, items, dispatch }: { cat: Category; state: State; items: Item[]; dispatch: Dispatch }) {
+function Queue({ cat, state, items, dispatch, empty }: {
+  cat: Category; state: State; items: Item[]; dispatch: Dispatch; empty?: ReactNode;
+}) {
   const item = nextInQueue(items, state);
   const seen = () => item && dispatch({ type: "seen", id: item.id, source: "queue" });
   // Once there's something to compare against, go straight to "which do you like more?".
@@ -192,7 +249,7 @@ function Queue({ cat, state, items, dispatch }: { cat: Category; state: State; i
   const skip = () => item && dispatch({ type: "skip", id: item.id });
   useKeys({ y: seen, n: notSeen, s: skip, z: () => dispatch({ type: "undo" }) });
 
-  if (!item) return <div className="center">You've been through every {cat.noun} we have. Impressive.</div>;
+  if (!item) return empty ?? <div className="center">You've been through every {cat.noun} we have. Impressive.</div>;
   if (autoStart) return null;
   return (
     <div className="queue">
@@ -304,25 +361,65 @@ function Search({ cat, state, items, dispatch }: { cat: Category; state: State; 
     <div className="search">
       <input autoFocus placeholder={`Search ${cat.plural}…`} value={q} onChange={(e) => setQ(e.target.value)} />
       {q && !results.length && <p className="muted">No matches among our {items.length.toLocaleString()} {cat.plural}.</p>}
-      <ul className="results">
-        {results.map((m) => {
-          const rank = state.ranked.indexOf(m.id);
-          return (
-            <li key={m.id}>
-              <ItemLine item={m} />
-              <span className="status">
-                {rank >= 0 ? `#${rank + 1}` : state.notSeen.includes(m.id) ? cat.unknownStatus : ""}
-              </span>
-              {rank >= 0 ? (
-                <button onClick={() => dispatch({ type: "rerank", id: m.id })}>Re-rank</button>
-              ) : (
-                <button className="primary" onClick={() => dispatch({ type: "seen", id: m.id, source: "search" })}>Rank it</button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <ResultList cat={cat} state={state} results={results} dispatch={dispatch} />
     </div>
+  );
+}
+
+/** Search that asks a server (Google) on submit, instead of filtering a local list as you type. */
+function RemoteSearch({ cat, state, search, dispatch }: {
+  cat: Category; state: State; search: (q: string) => Promise<Item[]>; dispatch: Dispatch;
+}) {
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState<Item[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!q.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setResults(await search(q.trim()));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="search">
+      <form onSubmit={submit} className="searchForm">
+        <input autoFocus placeholder={`Search ${cat.plural} by name…`} value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="primary" disabled={busy}>{busy ? "…" : "Search"}</button>
+      </form>
+      {error && <p className="error">{error}</p>}
+      {results && !results.length && <p className="muted">No matches.</p>}
+      <ResultList cat={cat} state={state} results={results ?? []} dispatch={dispatch} />
+    </div>
+  );
+}
+
+function ResultList({ cat, state, results, dispatch }: { cat: Category; state: State; results: Item[]; dispatch: Dispatch }) {
+  return (
+    <ul className="results">
+      {results.map((m) => {
+        const rank = state.ranked.indexOf(m.id);
+        return (
+          <li key={m.id}>
+            <ItemLine item={m} />
+            <span className="status">
+              {rank >= 0 ? `#${rank + 1}` : state.notSeen.includes(m.id) ? cat.unknownStatus : ""}
+            </span>
+            {rank >= 0 ? (
+              <button onClick={() => dispatch({ type: "rerank", id: m.id })}>Re-rank</button>
+            ) : (
+              <button className="primary" onClick={() => dispatch({ type: "seen", id: m.id, source: "search" })}>Rank it</button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
