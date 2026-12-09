@@ -20,21 +20,28 @@ export const normName = (s: string) =>
 
 const known = KNOWN_CHAINS.map((c) => normName(c));
 
-/** A known chain, or a name seen at 3+ locations among the restaurants we've fetched. */
-export function chainNames(names: string[]): (name: string) => boolean {
+export type ChainTier = "national" | "local" | null;
+
+/**
+ * "national": a known national chain. "local": not on that list, but the same name shows up at 3+ locations
+ * among the restaurants we've fetched (a neighborhood or regional mini-chain).
+ */
+export function chainTiers(names: string[]): (name: string) => ChainTier {
   const counts = new Map<string, number>();
   for (const n of names) counts.set(normName(n), (counts.get(normName(n)) ?? 0) + 1);
   return (name) => {
     const n = normName(name);
-    return (counts.get(n) ?? 0) >= 3 || known.some((c) => n === c || n.startsWith(c + " "));
+    if (known.some((c) => n === c || n.startsWith(c + " "))) return "national";
+    return (counts.get(n) ?? 0) >= 3 ? "local" : null;
   };
 }
 
-/** Reorder so each chain lands far behind where its popularity alone would put it. */
+/** Reorder so national chains land far behind where popularity alone would put them; local ones only a bit. */
 export function deprioritizeChains<T>(items: T[], name: (t: T) => string): T[] {
-  const isChain = chainNames(items.map(name));
+  const tier = chainTiers(items.map(name));
+  const key = (t: ChainTier, i: number) => (t === "national" ? 40 + i * 4 : t === "local" ? 8 + i * 1.5 : i);
   return items
-    .map((item, i) => ({ item, key: isChain(name(item)) ? 40 + i * 4 : i }))
+    .map((item, i) => ({ item, key: key(tier(name(item)), i) }))
     .sort((a, b) => a.key - b.key)
     .map((x) => x.item);
 }

@@ -6,6 +6,7 @@ export type Item = {
   title: string;
   year?: number;
   img?: string;
+  paidImg?: boolean; // each image load costs money (Google photos): show it only on comparison cards
   lines: string[]; // extra details shown on the card
   short: string; // one-line summary for lists
   link?: { label: string; url: string };

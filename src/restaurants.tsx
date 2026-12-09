@@ -5,7 +5,7 @@ import {
   Area, areaFromSuggestion, circleFor, grid, photoUrl, PlacesError, popularNearby, QuotaError, Restaurant,
   searchRestaurants, Suggestion, suggestAreas,
 } from "./google";
-import { chainNames, deprioritizeChains } from "./chains";
+import { chainTiers, deprioritizeChains } from "./chains";
 import type { Item, State } from "./store";
 
 // Each step fetches the 20 most popular places of one kind in one part of an area. Steps run in this order:
@@ -52,6 +52,7 @@ export const restaurantItem = (r: Restaurant): Item => ({
   id: r.id,
   title: r.name,
   img: r.photo ? photoUrl(r.photo) : undefined,
+  paidImg: true,
   lines: [r.kind, r.address].filter(Boolean),
   short: [r.kind, r.address].filter(Boolean).join(" · "),
   link: r.maps ? { label: "Google Maps", url: r.maps } : undefined,
@@ -87,9 +88,9 @@ export function useRestaurantSource(state: State, enabled: boolean) {
   const byId = useMemo(() => new Map([...data.pool, ...data.extra].map((r) => [r.id, restaurantItem(r)])), [data]);
 
   const answered = new Set([...state.ranked, ...state.notSeen, ...state.skipped, state.placing?.id]);
-  // Only non-chains count, so we fetch more before the queue ever reaches the (deliberately late) chains.
-  const isChain = useMemo(() => chainNames(data.pool.map((r) => r.name)), [data.pool]);
-  const remaining = items.filter((i) => !answered.has(i.id) && !isChain(i.title)).length;
+  // National chains don't count, so we fetch more before the queue ever reaches them (they're deliberately late).
+  const tier = useMemo(() => chainTiers(data.pool.map((r) => r.name)), [data.pool]);
+  const remaining = items.filter((i) => !answered.has(i.id) && tier(i.title) !== "national").length;
   const exhausted = !nextCursor(data);
 
   const loadMore = useCallback(async () => {

@@ -488,7 +488,7 @@ function ItemCard({ item, big }: { item: Item; big?: boolean }) {
 function ItemLine({ item }: { item: Item }) {
   return (
     <div className="line">
-      {item.img && <img className="thumb" src={item.img} alt="" loading="lazy" />}
+      {item.img && !item.paidImg && <img className="thumb" src={item.img} alt="" loading="lazy" />}
       <div>
         <b>{item.title}</b>{item.year && <span className="muted"> ({item.year})</span>}
         {item.short && <div className="muted small">{item.short}</div>}
