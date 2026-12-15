@@ -195,3 +195,14 @@ h2 { font-size: 2.2rem; margin: 10px 0 16px; text-align: center; }
   .compareActions { flex-wrap: wrap; }
   .compareActions .hotBtn { flex: 1 1 100%; }
 }
+
+/* Phones: size the two halves from the visible height so the buttons below always fit without scrolling.
+   ~270px = header + headline + button rows. dvh follows Safari's toolbars; vh is the fallback. */
+@media (max-width: 699px) {
+  .side { height: calc((100vh - 270px) / 2); height: calc((100dvh - 270px) / 2); min-height: 118px; max-height: 300px; }
+  .toast { top: 10px; bottom: auto; }
+}
+@media (max-width: 699px) and (max-height: 640px) {
+  .sideTitle { -webkit-line-clamp: 2; font-size: 1.35rem; }
+  .sideMeta { -webkit-line-clamp: 1; }
+}
