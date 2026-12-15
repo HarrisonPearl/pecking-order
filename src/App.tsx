@@ -28,8 +28,8 @@ function Home() {
   return (
     <div className="app">
       <div className="welcome">
-        <h1>🏆 {APP_NAME}</h1>
-        <p className="lead">Rank your favorites, one quick choice at a time.</p>
+        <h1 className="brandBig"><Brand /></h1>
+        <p className="lead">Rank your favorites. Two at a time. Winner moves up.</p>
         <div className="categories">
           {CATEGORIES.map((c) => {
             const n = load(c.storageKey).ranked.length;
@@ -38,7 +38,7 @@ function Home() {
                 <div key={c.key} className="category disabled">
                   <span className="emoji">{c.emoji}</span>
                   <b>{c.name}</b>
-                  <span className="muted small">Coming soon</span>
+                  <span className="mono">Coming soon</span>
                 </div>
               );
             }
@@ -46,7 +46,7 @@ function Home() {
               <a key={c.key} className="category" href={`#/${c.key}`}>
                 <span className="emoji">{c.emoji}</span>
                 <b>{c.name}</b>
-                <span className="muted small">{n ? `${n} ranked` : "Start ranking"}</span>
+                <span className="mono">{n ? `${n} ranked` : "Start ranking"}</span>
               </a>
             );
           })}
@@ -55,6 +55,17 @@ function Home() {
       <footer>Your rankings are saved in this browser.</footer>
     </div>
   );
+}
+
+function Brand() {
+  const [first, ...rest] = APP_NAME.split(" ");
+  return <>{first} <span className="hot">{rest.join(" ")}</span></>;
+}
+
+/** Headline with its last word in the accent color: "Who takes <it?>" */
+function Headline({ text }: { text: string }) {
+  const i = text.lastIndexOf(" ");
+  return <>{text.slice(0, i + 1)}<span className="hot">{text.slice(i + 1)}</span></>;
 }
 
 const article = (noun: string) => (/^[aeiou]/.test(noun) ? "an" : "a");
@@ -153,7 +164,8 @@ function CategoryApp({ cat }: { cat: Category }) {
   return (
     <div className="app">
       <header>
-        <a className="logo" href="#/">{cat.emoji} {APP_NAME} <span className="muted">· {cat.name}</span></a>
+        <a className="logo" href="#/"><Brand /></a>
+        <span className="badge">{cat.emoji} {cat.name}</span>
         {onboarding ? (
           <div className="progress">
             <div className="bar"><div style={{ width: `${(100 * state.ranked.length) / ONBOARDING_GOAL}%` }} /></div>
@@ -178,7 +190,7 @@ function CategoryApp({ cat }: { cat: Category }) {
         )}
       </header>
       <main>{body}</main>
-      {state.lastPlaced && (!state.placing || queuePlacing) && byId.get(state.lastPlaced.id) && (
+      {state.lastPlaced && (!state.placing || queuePlacing) && !state.justFinishedOnboarding && byId.get(state.lastPlaced.id) && (
         <Toast
           key={`${state.lastPlaced.id}:${state.lastPlaced.index}`}
           item={byId.get(state.lastPlaced.id)!}
@@ -207,8 +219,8 @@ function Welcome({ cat, onStart, canStart = true, children }: {
   return (
     <div className="app">
       <div className="welcome">
-        <h1>{cat.emoji} {cat.name}</h1>
-        <p className="lead">Build your all-time favorite {cat.plural} list, one quick choice at a time.</p>
+        <h1><Headline text={`${cat.name} showdown`} /></h1>
+        <p className="lead">Build your all-time favorite {cat.plural} list, one matchup at a time.</p>
         <ol>
           <li>We'll show you {cat.plural}, {cat.orderNote}.</li>
           <li>Pick which of two you like more, a few times, until each one finds its spot. Don't know one? Tap “{cat.haventLabel}”.</li>
@@ -282,37 +294,54 @@ function Compare({ cat, state, byId, dispatch }: { cat: Category; state: State; 
     z: () => dispatch({ type: "undo" }),
     ...(fromQueue ? { n: notSeen, s: skip } : { Escape: cancel }),
   });
-  const left = comparisonsLeft(p);
+  // "Round 2 of 3": each new item needs about log2(list size) matchups.
+  const total = Math.max(1, Math.ceil(Math.log2(state.ranked.length + 1)));
+  const round = Math.min(total, Math.max(1, total - comparisonsLeft(p) + 1));
 
   return (
     <div className="compare">
-      <h2>Which do you like more?</h2>
-      <div className="pair">
-        <button className="pick" onClick={() => choose(true)}>
-          <ItemCard item={item} />
-          <span className="tag">{p.source === "rerank" ? "Re-ranking" : "New"} <kbd>←</kbd></span>
+      <div className="compareHead">
+        <h2><Headline text={cat.versus} /></h2>
+        <span className="round">Round {round} of {total}</span>
+      </div>
+      <div className="versus">
+        <button className="pick side a" onClick={() => choose(true)}>
+          <Side item={item} seed={p.source === "rerank" ? "Re-rank" : "New"} keyHint="←" />
         </button>
-        <div className="vs">vs</div>
-        <button className="pick" onClick={() => choose(false)}>
-          <ItemCard item={pivot} />
-          <span className="tag">Your #{pivotIdx + 1} <kbd>→</kbd></span>
+        <div className="vsBadge">VS</div>
+        <button className="pick side b" onClick={() => choose(false)}>
+          <Side item={pivot} seed={`Your #${pivotIdx + 1}`} keyHint="→" />
         </button>
       </div>
-      <div className="actions">
-        <button onClick={() => dispatch({ type: "tooClose" })}>Too close to call <kbd>=</kbd></button>
-        {!fromQueue && <button className="ghost" onClick={cancel}>Cancel <kbd>Esc</kbd></button>}
+      <div className="compareActions">
+        <button className="hotBtn" onClick={() => dispatch({ type: "tooClose" })} title="Too close to call">Dead heat <kbd>=</kbd></button>
+        {fromQueue ? (
+          <>
+            <button className="notSeenBtn" onClick={notSeen} title={`${cat.haventFor} ${item.title}`}>
+              {cat.haventFor} <i>{shorten(item.title)}</i> <kbd>N</kbd>
+            </button>
+            <button onClick={skip} title="Not sure / don't remember it well enough">Skip <kbd>S</kbd></button>
+          </>
+        ) : (
+          <button onClick={cancel}>Cancel <kbd>Esc</kbd></button>
+        )}
       </div>
-      <p className="muted small">At most {left} more {left === 1 ? "question" : "questions"} for this one.</p>
-      {fromQueue && (
-        <div className="actions notSeenRow">
-          <button onClick={notSeen} title={`${cat.haventFor} ${item.title}`}>
-            {cat.haventFor} <i>{shorten(item.title)}</i> <kbd>N</kbd>
-          </button>
-          <button className="ghost" onClick={skip} title="Not sure / don't remember it well enough">Skip <kbd>S</kbd></button>
-        </div>
-      )}
       <UndoLink dispatch={dispatch} />
     </div>
+  );
+}
+
+/** One half of the versus screen: photo (or a color wash), seed label, big name, a couple of details. */
+function Side({ item, seed, keyHint }: { item: Item; seed: string; keyHint: string }) {
+  return (
+    <>
+      <span className="sideBg" style={{ background: backdrop(item) }} />
+      <span className="sideTxt">
+        <span className="seed">{seed} <kbd>{keyHint}</kbd></span>
+        <span className="sideTitle">{item.title}</span>
+        <span className="sideMeta">{[item.year, ...item.lines.slice(0, 2)].filter(Boolean).join(" · ")}</span>
+      </span>
+    </>
   );
 }
 
@@ -328,11 +357,16 @@ function Milestone({ cat, state, byId, onContinue, onSearch }: {
 }) {
   return (
     <div className="milestone">
-      <h2>🎉 Your top {ONBOARDING_GOAL}</h2>
-      <ol className="mini">
-        {state.ranked.slice(0, ONBOARDING_GOAL).map((id) => {
+      <h2><Headline text={`Your top ${ONBOARDING_GOAL}`} /></h2>
+      <ol className="standings mini">
+        {state.ranked.slice(0, ONBOARDING_GOAL).map((id, i) => {
           const m = byId.get(id);
-          return m && <li key={id}><b>{m.title}</b>{m.year && <span className="muted"> ({m.year})</span>}</li>;
+          return m && (
+            <li key={id}>
+              <span className="rank">{String(i + 1).padStart(2, "0")}</span>
+              <span><b>{m.title}</b>{m.year && <small> {m.year}</small>}</span>
+            </li>
+          );
         })}
       </ol>
       <p>Keep going to grow your list, or look up specific {cat.plural} you love.</p>
@@ -435,6 +469,7 @@ function RankedList({ state, byId, dispatch, onNote }: {
   if (!state.ranked.length) return <div className="center muted">Nothing ranked yet.</div>;
   return (
     <div className="list">
+      <h2 className="listTitle">The <span className="hot">standings</span></h2>
       <ol>
         {state.ranked.map((id, i) => {
           const m = byId.get(id);
@@ -443,10 +478,10 @@ function RankedList({ state, byId, dispatch, onNote }: {
           return (
             <li key={id} className={open === id ? "open" : ""}>
               <div className="row" onClick={() => setOpen(open === id ? null : id)}>
-                <span className="rank">{i + 1}</span>
+                <span className="rank">{String(i + 1).padStart(2, "0")}</span>
                 <div className="grow">
                   <ItemLine item={m} />
-                  {note && <p className="note">“{note}”</p>}
+                  {note && <p className="note">{note}</p>}
                 </div>
                 <span className="chev">{open === id ? "▴" : "▾"}</span>
               </div>
@@ -475,12 +510,15 @@ function hue(id: string) {
   return h;
 }
 
-function ItemCard({ item, big }: { item: Item; big?: boolean }) {
+/** A photo if there is one, otherwise a bold two-tone wash picked from the item's id. */
+function backdrop(item: Item) {
   const h = hue(item.id);
-  const gradient = `linear-gradient(150deg, hsl(${h} 45% 30%), hsl(${(h + 50) % 360} 50% 16%))`;
-  const background = item.img
-    ? `linear-gradient(to bottom, transparent 35%, rgba(0,0,0,0.85) 80%), url("${item.img}") center / cover, ${gradient}`
-    : gradient;
+  const wash = `linear-gradient(135deg, hsl(${h} 70% 38%), hsl(${(h + 70) % 360} 75% 22%))`;
+  return item.img ? `url("${item.img}") center 25% / cover, ${wash}` : wash;
+}
+
+function ItemCard({ item, big }: { item: Item; big?: boolean }) {
+  const background = `linear-gradient(to bottom, transparent 30%, rgba(13,15,26,0.92) 85%), ${backdrop(item)}`;
   return (
     <div className={`card ${big ? "big" : ""}`} style={{ background }}>
       <div className="title">{item.title}</div>

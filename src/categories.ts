@@ -14,6 +14,7 @@ export type Category = {
   storageKey: string;
   toItems?: (raw: unknown) => Item[];
   queueQuestion: string; // "Have you seen this?"
+  versus: string; // headline over a comparison, e.g. "Which takes it?"
   knowLabel: string; // "Seen it"
   unknownLabel: string; // "Not seen"
   haventLabel: string; // "Haven't seen it", in instructions
@@ -51,6 +52,7 @@ export const CATEGORIES: Category[] = [
         link: { label: "IMDb", url: `https://www.imdb.com/title/${m.id}/` },
       })),
     queueQuestion: "Have you seen this?",
+    versus: "Which takes it?",
     knowLabel: "Seen it",
     unknownLabel: "Not seen",
     haventLabel: "Haven't seen it",
@@ -80,6 +82,7 @@ export const CATEGORIES: Category[] = [
         link: { label: "Deezer", url: `https://www.deezer.com/artist/${a.id.slice(2)}` },
       })),
     queueQuestion: "Do you know their music?",
+    versus: "Who takes it?",
     knowLabel: "I know them",
     unknownLabel: "Don't know them",
     haventLabel: "Don't know them",
@@ -97,6 +100,7 @@ export const CATEGORIES: Category[] = [
     plural: "restaurants",
     storageKey: "reelrank:restaurants:v1",
     queueQuestion: "Have you eaten here?",
+    versus: "Which takes it?",
     knowLabel: "Been here",
     unknownLabel: "Haven't been",
     haventLabel: "Haven't been here",
