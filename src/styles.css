@@ -69,7 +69,11 @@ h2 { font-size: 2.2rem; margin: 10px 0 16px; text-align: center; }
 }
 .category:hover { border-color: var(--hot); transform: translateY(-2px); }
 .category b { font-family: var(--display); font-weight: 400; font-size: 1.4rem; text-transform: uppercase; letter-spacing: 0.03em; }
-.category .emoji { font-size: 2.2rem; }
+.icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+.tileIcon { width: 46px; height: 46px; stroke-width: 1.6; color: var(--hot); filter: drop-shadow(0 0 6px rgba(198,255,61,0.55)); }
+.category.disabled .tileIcon { filter: none; }
+.badge { display: inline-flex; align-items: center; gap: 5px; }
+.badge .icon { width: 13px; height: 13px; }
 .category.disabled { opacity: 0.45; }
 
 /* ---------- single card (first item) ---------- */

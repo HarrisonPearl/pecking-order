@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useMemo, useReducer, useState } from "react";
 import { APP_NAME, Category, CATEGORIES, categoryByKey } from "./categories";
 import { hasGoogleKey } from "./google";
+import { CategoryIcon } from "./icons";
 import { AreaPicker, useRestaurantSource } from "./restaurants";
 import {
   Action, comparisonsLeft, historyReducer, Item, load, nextInQueue, ONBOARDING_GOAL, pivotIndex, save, State,
@@ -36,7 +37,7 @@ function Home() {
             if (c.kind === "restaurants" && !hasGoogleKey) {
               return (
                 <div key={c.key} className="category disabled">
-                  <span className="emoji">{c.emoji}</span>
+                  <CategoryIcon category={c.key} className="tileIcon" />
                   <b>{c.name}</b>
                   <span className="mono">Coming soon</span>
                 </div>
@@ -44,7 +45,7 @@ function Home() {
             }
             return (
               <a key={c.key} className="category" href={`#/${c.key}`}>
-                <span className="emoji">{c.emoji}</span>
+                <CategoryIcon category={c.key} className="tileIcon" />
                 <b>{c.name}</b>
                 <span className="mono">{n ? `${n} ranked` : "Start ranking"}</span>
               </a>
@@ -165,7 +166,7 @@ function CategoryApp({ cat }: { cat: Category }) {
     <div className="app">
       <header>
         <a className="logo" href="#/"><Brand /></a>
-        <span className="badge">{cat.emoji} {cat.name}</span>
+        <span className="badge"><CategoryIcon category={cat.key} /> {cat.name}</span>
         {onboarding ? (
           <div className="progress">
             <div className="bar"><div style={{ width: `${(100 * state.ranked.length) / ONBOARDING_GOAL}%` }} /></div>
