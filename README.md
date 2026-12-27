@@ -1,6 +1,6 @@
 # Pecking Order
 
-Rank your favorites (movies, music artists, restaurants) with quick head-to-head choices. Each one you know is placed into
+Rank your favorites (movies, books, music artists, restaurants) with quick head-to-head choices. Each one you know is placed into
 your list by binary search, so a list of 100 needs about 7 questions per new entry.
 Each category has its own list, saved separately in the browser. Plan: `docs/plan.md`.
 
@@ -19,6 +19,16 @@ npm run build    # static site in dist/
 To rebuild it, download `title.ratings`, `title.basics`, `title.crew` and `name.basics` (`.tsv.gz`) into a folder, then:
 ```
 python3 -I scripts/build_movies.py <that-folder> public/movies.json 15000
+```
+
+### Books
+`public/books.json` holds about 5,000 books, most-read first: "Already Read" counts from Open Library's reading-log
+dump, with titles, authors, covers and subjects (mapped to ~16 genres) from the works and authors dumps.
+All CC0. Covers load from covers.openlibrary.org by cover id. Rebuild (streams ~5 GB, nothing big is stored):
+```
+mkdir -p /tmp/books && cd /tmp/books && for f in reading-log ratings authors; do
+  curl -sL -C - --retry 5 -O https://openlibrary.org/data/ol_dump_${f}_latest.txt.gz; done  # their server is slow; -C - resumes
+python3 -I scripts/build_books.py /tmp/books public/books.json 5000
 ```
 
 ### Music artists

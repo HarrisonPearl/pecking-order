@@ -25,6 +25,7 @@ export type Category = {
 };
 
 type RawMovie = { id: string; t: string; y: number; r: number | null; g: string[]; d: string[]; ir: number; v: number };
+type RawBook = { id: string; t: string; a: string[]; y: number | null; c: number | null; g: string[]; r: number | null; n: number };
 type RawArtist = { id: string; name: string; img: string; fans: number; albums: number; songs: string[] };
 
 const compact = (n: number) => new Intl.NumberFormat("en", { notation: "compact" }).format(n);
@@ -60,6 +61,38 @@ export const CATEGORIES: Category[] = [
     unknownStatus: "Not seen",
     orderNote: "starting with the ones most people have seen",
     credit: "Movie data from IMDb's public datasets (non-commercial use).",
+  },
+  {
+    key: "books",
+    name: "Books",
+    emoji: "📚",
+    noun: "book",
+    plural: "books",
+    dataUrl: "books.json",
+    storageKey: "reelrank:books:v1",
+    toItems: (raw) =>
+      (raw as RawBook[]).map((b) => ({
+        id: b.id,
+        title: b.t,
+        year: b.y ?? undefined,
+        img: b.c ? `https://covers.openlibrary.org/b/id/${b.c}-L.jpg` : undefined,
+        lines: [
+          `by ${b.a.join(" & ")}`,
+          b.g.join(" · "),
+          b.r ? `★ ${b.r.toFixed(1)} on Open Library` : "",
+        ].filter(Boolean),
+        short: [b.a.join(" & "), b.g.join(", ")].filter(Boolean).join(" · "),
+        link: { label: "Open Library", url: `https://openlibrary.org/works/${b.id}` },
+      })),
+    queueQuestion: "Have you read this?",
+    versus: "Which takes it?",
+    knowLabel: "Read it",
+    unknownLabel: "Not read",
+    haventLabel: "Haven't read it",
+    haventFor: "Haven't read",
+    unknownStatus: "Not read",
+    orderNote: "starting with the ones most people have read",
+    credit: "Book data and covers from Open Library.",
   },
   {
     key: "artists",

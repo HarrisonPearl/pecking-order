@@ -10,6 +10,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="m7.2 6.5 2 2.4M11.4 5.4l2 2.4M15.6 4.3l2 2.4" />
     </>
   ),
+  books: (
+    <>
+      <path d="M12 6.5C10 5 7.5 4.5 3.5 4.5v14c4 0 6.5.5 8.5 2 2-1.5 4.5-2 8.5-2v-14c-4 0-6.5.5-8.5 2z" />
+      <path d="M12 6.5v14M6 8h3.5M6 11h3.5M14.5 8H18M14.5 11H18" />
+    </>
+  ),
   artists: (
     <>
       <rect x="8.5" y="2.5" width="7" height="12" rx="3.5" />
