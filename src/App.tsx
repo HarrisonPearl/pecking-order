@@ -2,12 +2,13 @@ import { ReactNode, useEffect, useMemo, useReducer, useState } from "react";
 import { APP_NAME, Category, CATEGORIES, categoryByKey } from "./categories";
 import { hasGoogleKey } from "./google";
 import { CategoryIcon } from "./icons";
+import { buildGenreItems, genreCategory, inGenre, loadGenreState, orderedGenres } from "./genres";
 import { AreaPicker, useRestaurantSource } from "./restaurants";
 import {
   Action, comparisonsLeft, historyReducer, Item, load, nextInQueue, ONBOARDING_GOAL, pivotIndex, save, State,
 } from "./store";
 
-type Tab = "rank" | "search" | "list" | "areas";
+type Tab = "rank" | "search" | "list" | "genres" | "areas";
 type Dispatch = (a: Action | { type: "undo" }) => void;
 
 function useHash() {
@@ -69,8 +70,6 @@ function Headline({ text }: { text: string }) {
   return <>{text.slice(0, i + 1)}<span className="hot">{text.slice(i + 1)}</span></>;
 }
 
-const article = (noun: string) => (/^[aeiou]/.test(noun) ? "an" : "a");
-
 /** Fixed lists (movies, artists) shipped as a JSON file. Pass null to skip loading. */
 function useStaticSource(cat: Category | null) {
   const [items, setItems] = useState<Item[] | null>(null);
@@ -93,11 +92,26 @@ function CategoryApp({ cat }: { cat: Category }) {
   const state = h.present;
   useEffect(() => save(cat.storageKey, state), [cat, state]);
 
+  // Genres: a small separate ranking of the category's genres, plus "focus" (only ask about one genre)
+  // and list filters. Items still go into the one main list.
+  const gcat = useMemo(() => genreCategory(cat), [cat]);
+  const [gh, genreDispatch] = useReducer(historyReducer, undefined, () => ({ past: [], present: loadGenreState(cat) }));
+  const genreState = gh.present;
+  useEffect(() => save(gcat.storageKey, genreState), [gcat, genreState]);
+  const [focus, setFocusRaw] = useState<string | null>(null);
+  const [listGenre, setListGenre] = useState<string | null>(null);
+
   const isRestaurants = cat.kind === "restaurants";
   const fixed = useStaticSource(isRestaurants ? null : cat);
-  const rest = useRestaurantSource(state, isRestaurants);
+  const rest = useRestaurantSource(state, isRestaurants, focus);
   const items = isRestaurants ? rest.items : fixed.items;
   const byId = isRestaurants ? rest.byId : fixed.byId;
+
+  const genreItems = useMemo(() => buildGenreItems(items ?? [], state.ranked, byId), [items, state.ranked, byId]);
+  const genreById = useMemo(() => new Map(genreItems.map((g) => [g.id, g])), [genreItems]);
+  const genreOrder = useMemo(() => orderedGenres(genreItems, genreState), [genreItems, genreState]);
+  const hasGenres = genreItems.length > 1;
+  const focusItems = useMemo(() => (items ?? []).filter((i) => inGenre(i, focus)), [items, focus]);
 
   if (fixed.error) return <div className="center">Couldn't load the {cat.noun} list ({fixed.error}).</div>;
   if (!items) return <div className="center muted">Loading {cat.plural}…</div>;
@@ -115,14 +129,31 @@ function CategoryApp({ cat }: { cat: Category }) {
     );
   }
 
-  const emptyQueue = !isRestaurants ? undefined
+  const onboarding = state.phase === "onboarding";
+  const queuePlacing = state.placing?.source === "queue";
+  const setFocus = (g: string | null) => {
+    if (queuePlacing) dispatch({ type: "cancelPlacing" }); // the pending matchup may be outside the new focus
+    setFocusRaw(g);
+    setTab("rank");
+  };
+  const nextGenre = focus ? genreOrder[genreOrder.indexOf(focus) + 1] : undefined;
+  const focusDone = focus && (
+    <div className="center">
+      That's every {focus.toLowerCase()} {cat.noun === "restaurant" ? "spot" : cat.noun} we have for you.
+      <div className="actions" style={{ marginTop: 16 }}>
+        {nextGenre && <button className="primary" onClick={() => setFocus(nextGenre)}>Next: {nextGenre}</button>}
+        <button onClick={() => setFocus(null)}>All {cat.plural}</button>
+      </div>
+    </div>
+  );
+
+  const emptyQueue = focus && !(isRestaurants && rest.loadingMore) ? focusDone
+    : !isRestaurants ? undefined
     : rest.error ? <div className="center">{rest.error} <button className="link" onClick={rest.clearError}>Try again</button></div>
     : !rest.areas.length ? <div className="center">Add an area to get restaurants. {areaPicker}</div>
     : !rest.exhausted || rest.loadingMore ? <div className="center muted">Finding restaurants…</div>
     : undefined;
 
-  const onboarding = state.phase === "onboarding";
-  const queuePlacing = state.placing?.source === "queue";
   const showCompare = state.placing && (!queuePlacing || onboarding || tab === "rank");
   let body;
   if (showCompare) {
@@ -135,10 +166,19 @@ function CategoryApp({ cat }: { cat: Category }) {
         byId={byId}
         onContinue={() => { dispatch({ type: "dismissMilestone" }); setTab("rank"); }}
         onSearch={() => { dispatch({ type: "dismissMilestone" }); setTab("search"); }}
+        onGenres={hasGenres ? () => { dispatch({ type: "dismissMilestone" }); setTab("genres"); } : undefined}
       />
     );
   } else if (onboarding || tab === "rank") {
-    body = <Queue cat={cat} state={state} items={items} dispatch={dispatch} empty={emptyQueue} />;
+    body = <Queue cat={cat} state={state} items={focusItems} dispatch={dispatch} empty={emptyQueue} />;
+  } else if (tab === "genres") {
+    body = (
+      <GenresTab
+        gcat={gcat} genreState={genreState} genreDispatch={genreDispatch} genreItems={genreItems}
+        genreById={genreById} order={genreOrder} onFocus={setFocus}
+        onList={(g) => { setListGenre(g); setTab("list"); }}
+      />
+    );
   } else if (tab === "search") {
     body = isRestaurants
       ? <RemoteSearch cat={cat} state={state} search={rest.search} dispatch={dispatch} />
@@ -152,14 +192,22 @@ function CategoryApp({ cat }: { cat: Category }) {
       </div>
     );
   } else {
-    body = <RankedList state={state} byId={byId} dispatch={dispatch} onNote={setNoteFor} />;
+    body = (
+      <RankedList
+        state={state} byId={byId} dispatch={dispatch} onNote={setNoteFor}
+        genres={hasGenres ? genreOrder : []} genre={listGenre} onGenre={setListGenre}
+      />
+    );
   }
+  const showFocusBar = hasGenres && !onboarding && tab === "rank" && !state.justFinishedOnboarding
+    && (!state.placing || queuePlacing);
 
-  const tabs: Tab[] = isRestaurants ? ["rank", "search", "list", "areas"] : ["rank", "search", "list"];
+  const tabs: Tab[] = ["rank", "search", "list", ...(hasGenres ? ["genres" as Tab] : []), ...(isRestaurants ? ["areas" as Tab] : [])];
   const tabLabel = (t: Tab) =>
-    t === "rank" ? "Rank more"
-    : t === "search" ? `Find ${article(cat.noun)} ${cat.noun}`
+    t === "rank" ? "Rank"
+    : t === "search" ? "Find"
     : t === "areas" ? `Areas (${rest.areas.length})`
+    : t === "genres" ? (isRestaurants ? "Cuisines" : "Genres")
     : `My list (${state.ranked.length})`;
 
   return (
@@ -190,8 +238,11 @@ function CategoryApp({ cat }: { cat: Category }) {
           </nav>
         )}
       </header>
-      <main>{body}</main>
-      {state.lastPlaced && (!state.placing || queuePlacing) && !state.justFinishedOnboarding && byId.get(state.lastPlaced.id) && (
+      <main>
+        {showFocusBar && <FocusBar order={genreOrder} focus={focus} onFocus={setFocus} ranked={genreState.ranked.length > 0} />}
+        {body}
+      </main>
+      {state.lastPlaced && (!state.placing || queuePlacing) && !state.justFinishedOnboarding && (onboarding || tab === "rank") && byId.get(state.lastPlaced.id) && (
         <Toast
           key={`${state.lastPlaced.id}:${state.lastPlaced.index}`}
           item={byId.get(state.lastPlaced.id)!}
@@ -353,8 +404,8 @@ function UndoLink({ dispatch }: { dispatch: Dispatch }) {
   return <button className="link small" onClick={() => dispatch({ type: "undo" })}>↶ Undo last answer <kbd>Z</kbd></button>;
 }
 
-function Milestone({ cat, state, byId, onContinue, onSearch }: {
-  cat: Category; state: State; byId: Map<string, Item>; onContinue: () => void; onSearch: () => void;
+function Milestone({ cat, state, byId, onContinue, onSearch, onGenres }: {
+  cat: Category; state: State; byId: Map<string, Item>; onContinue: () => void; onSearch: () => void; onGenres?: () => void;
 }) {
   return (
     <div className="milestone">
@@ -374,6 +425,7 @@ function Milestone({ cat, state, byId, onContinue, onSearch }: {
       <div className="actions">
         <button className="primary" onClick={onContinue}>Keep ranking</button>
         <button onClick={onSearch}>Find a specific {cat.noun}</button>
+        {onGenres && <button className="hotBtn" onClick={onGenres}>Rank your {cat.kind === "restaurants" ? "cuisines" : "genres"}</button>}
       </div>
     </div>
   );
@@ -402,6 +454,87 @@ function Search({ cat, state, items, dispatch }: { cat: Category; state: State; 
       <input autoFocus placeholder={`Search ${cat.plural}…`} value={q} onChange={(e) => setQ(e.target.value)} />
       {q && !results.length && <p className="muted">No matches among our {items.length.toLocaleString()} {cat.plural}.</p>}
       <ResultList cat={cat} state={state} results={results} dispatch={dispatch} />
+    </div>
+  );
+}
+
+/** "Focus" chips above the queue: only get asked about one genre. */
+function FocusBar({ order, focus, onFocus, ranked }: {
+  order: string[]; focus: string | null; onFocus: (g: string | null) => void; ranked: boolean;
+}) {
+  return (
+    <div className="chipRow focusBar">
+      <span className="mono">Focus</span>
+      <button className={!focus ? "chipBtn on" : "chipBtn"} onClick={() => onFocus(null)}>All</button>
+      {order.map((g, i) => (
+        <button key={g} className={focus === g ? "chipBtn on" : "chipBtn"} onClick={() => onFocus(g)}>
+          {ranked && i < 3 ? `★ ${g}` : g}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Rank the genres themselves (same queue + versus screens), and see your genre standings. */
+function GenresTab({ gcat, genreState, genreDispatch, genreItems, genreById, order, onFocus, onList }: {
+  gcat: Category; genreState: State; genreDispatch: Dispatch; genreItems: Item[]; genreById: Map<string, Item>;
+  order: string[]; onFocus: (g: string) => void; onList: (g: string) => void;
+}) {
+  const word = gcat.kind === "restaurants" ? "cuisines" : "genres";
+  const ranked = genreState.ranked.filter((id) => genreById.has(id));
+  const nope = genreState.notSeen.filter((id) => genreById.has(id)).map((id) => genreById.get(id)!.title);
+  const left = genreItems.filter((g) => ![...genreState.ranked, ...genreState.notSeen, ...genreState.skipped].includes(g.id)).length;
+  // Ranking rolls from one matchup to the next, so it's an explicit mode you can stop at any time.
+  const [ranking, setRanking] = useState(ranked.length === 0 && left > 0);
+  const stop = () => {
+    if (genreState.placing?.source === "queue") genreDispatch({ type: "cancelPlacing" });
+    setRanking(false);
+  };
+  if (ranking && (genreState.placing || left > 0)) {
+    return (
+      <div className="genresTab">
+        {genreState.placing
+          ? <Compare cat={gcat} state={genreState} byId={genreById} dispatch={genreDispatch} />
+          : <Queue cat={gcat} state={genreState} items={genreItems} dispatch={genreDispatch} />}
+        <div className="actions" style={{ marginTop: 8 }}>
+          <button className="hotBtn" onClick={stop}>Done for now · see your {word}</button>
+        </div>
+        <p className="mono center-text">{left} {word} left · rank as few as you like</p>
+      </div>
+    );
+  }
+  return (
+    <div className="genresTab">
+      {left > 0 && (
+        <div className="actions" style={{ margin: "6px 0 14px" }}>
+          <button className="primary" onClick={() => setRanking(true)}>
+            {ranked.length ? `Rank more ${word} (${left} left)` : `Rank your ${word}`}
+          </button>
+        </div>
+      )}
+      {ranked.length > 0 && (
+        <>
+          <h2 className="listTitle">Your <span className="hot">{word}</span></h2>
+          <ol className="list genreList">
+            {ranked.map((id, i) => {
+              const g = genreById.get(id)!;
+              return (
+                <li key={id}>
+                  <div className="row">
+                    <span className="rank">{String(i + 1).padStart(2, "0")}</span>
+                    <div className="grow line"><div><b>{g.title}</b><div className="muted">{g.short || "None in your list yet"}</div></div></div>
+                    <button onClick={() => onFocus(g.title)}>Focus</button>
+                    <button onClick={() => onList(g.title)} disabled={!g.short}>List</button>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
+      {nope.length > 0 && <p className="mono">Not for me: {nope.join(", ")}</p>}
+      {!left && !ranked.length && <div className="center muted">No {word} to rank.</div>}
+      {order.length === 0 && null}
     </div>
   );
 }
@@ -463,25 +596,37 @@ function ResultList({ cat, state, results, dispatch }: { cat: Category; state: S
   );
 }
 
-function RankedList({ state, byId, dispatch, onNote }: {
+function RankedList({ state, byId, dispatch, onNote, genres, genre, onGenre }: {
   state: State; byId: Map<string, Item>; dispatch: Dispatch; onNote: (id: string) => void;
+  genres: string[]; genre: string | null; onGenre: (g: string | null) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!state.ranked.length) return <div className="center muted">Nothing ranked yet.</div>;
+  // Only offer genres that have something in the list.
+  const used = genres.filter((g) => state.ranked.some((id) => inGenre(byId.get(id), g)));
+  const shown = state.ranked.filter((id) => inGenre(byId.get(id), genre));
   return (
     <div className="list">
-      <h2 className="listTitle">The <span className="hot">standings</span></h2>
+      <h2 className="listTitle">{genre ? <>{genre} <span className="hot">standings</span></> : <>The <span className="hot">standings</span></>}</h2>
+      {used.length > 1 && (
+        <div className="chipRow">
+          <button className={!genre ? "chipBtn on" : "chipBtn"} onClick={() => onGenre(null)}>All</button>
+          {used.map((g) => <button key={g} className={genre === g ? "chipBtn on" : "chipBtn"} onClick={() => onGenre(g)}>{g}</button>)}
+        </div>
+      )}
       <ol>
-        {state.ranked.map((id, i) => {
+        {shown.map((id, j) => {
           const m = byId.get(id);
           if (!m) return null;
+          const i = state.ranked.indexOf(id);
           const note = state.notes[id];
           return (
             <li key={id} className={open === id ? "open" : ""}>
               <div className="row" onClick={() => setOpen(open === id ? null : id)}>
-                <span className="rank">{String(i + 1).padStart(2, "0")}</span>
+                <span className="rank">{String(j + 1).padStart(2, "0")}</span>
                 <div className="grow">
                   <ItemLine item={m} />
+                  {genre && <span className="overall">#{i + 1} overall</span>}
                   {note && <p className="note">{note}</p>}
                 </div>
                 <span className="chev">{open === id ? "▴" : "▾"}</span>

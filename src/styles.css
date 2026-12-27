@@ -210,3 +210,20 @@ h2 { font-size: 2.2rem; margin: 10px 0 16px; text-align: center; }
   .sideTitle { -webkit-line-clamp: 2; font-size: 1.35rem; }
   .sideMeta { -webkit-line-clamp: 1; }
 }
+
+/* ---------- genres: focus bar, list filters, genres tab ---------- */
+.chipRow { display: flex; gap: 6px; align-items: center; overflow-x: auto; padding: 2px 0 10px; margin: 0 -16px 4px; padding-left: 16px; padding-right: 16px; scrollbar-width: none; }
+.chipRow::-webkit-scrollbar { display: none; }
+.chipRow .mono { flex-shrink: 0; margin-right: 2px; color: var(--hot); }
+.chipBtn { flex-shrink: 0; padding: 6px 10px; font-size: 0.66rem; border-radius: 999px; white-space: nowrap; }
+.chipBtn.on { background: var(--hot); color: var(--hot-ink); border-color: var(--hot); font-weight: 700; }
+.focusBar { margin-bottom: 0; }
+.overall { display: block; font-family: var(--mono); font-size: 0.6rem; color: var(--hot); text-transform: uppercase; margin-top: 2px; }
+.genresTab .genreQueue { margin-bottom: 18px; }
+.center-text { text-align: center; }
+.genreList { list-style: none; padding: 0; margin: 10px 0; }
+.genreList .row { cursor: default; }
+.genreList button { padding: 7px 10px; font-size: 0.62rem; }
+@media (max-width: 699px) {
+  .focusBar + .compare .side, .focusBar ~ .compare .side { height: calc((100vh - 310px) / 2); height: calc((100dvh - 310px) / 2); }
+}

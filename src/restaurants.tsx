@@ -6,6 +6,7 @@ import {
   searchRestaurants, Suggestion, suggestAreas,
 } from "./google";
 import { chainTiers, deprioritizeChains } from "./chains";
+import { cuisineOf, inGenre } from "./genres";
 import type { Item, State } from "./store";
 
 // Each step fetches the 20 most popular places of one kind in one part of an area. Steps run in this order:
@@ -32,8 +33,17 @@ function stepQuery(area: Area, step: number) {
 }
 
 type Cursor = { areaId: string; step: number; done?: boolean };
+
+/** Google place type for a cuisine label ("Pizza" -> pizza_restaurant, "Steak House" -> steak_house), if we know one. */
+export function typeForCuisine(cuisine: string): string | undefined {
+  const t = cuisine.toLowerCase().replace(/&/g, "and").replace(/[^a-z]+/g, "_").replace(/^_|_$/g, "");
+  return [`${t}_restaurant`, t].find((c) => CUISINES.includes(c));
+}
 /** pool: queue order. extra: found by searching, rankable but never queued. */
-export type RestaurantData = { areas: Area[]; pool: Restaurant[]; extra: Restaurant[]; cursors: Cursor[] };
+export type RestaurantData = {
+  areas: Area[]; pool: Restaurant[]; extra: Restaurant[]; cursors: Cursor[];
+  focusFetched?: string[]; // "areaId|type" already fetched for genre focus
+};
 
 const DATA_KEY = "reelrank:restaurants:data:v2";
 const emptyData: RestaurantData = { areas: [], pool: [], extra: [], cursors: [] };
@@ -55,6 +65,7 @@ export const restaurantItem = (r: Restaurant): Item => ({
   paidImg: true,
   lines: [r.kind, r.address].filter(Boolean),
   short: [r.kind, r.address].filter(Boolean).join(" · "),
+  genres: cuisineOf(r.kind),
   link: r.maps ? { label: "Google Maps", url: r.maps } : undefined,
 });
 
@@ -73,7 +84,7 @@ function nextCursor(data: RestaurantData): Cursor | undefined {
     .sort((a, b) => (counts.get(a.areaId) ?? 0) - (counts.get(b.areaId) ?? 0))[0];
 }
 
-export function useRestaurantSource(state: State, enabled: boolean) {
+export function useRestaurantSource(state: State, enabled: boolean, focus: string | null = null) {
   const [data, setData] = useState<RestaurantData>(loadData);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,6 +130,28 @@ export function useRestaurantSource(state: State, enabled: boolean) {
     }
   }, [data]);
 
+  // Genre focus: fetch the focused cuisine's most popular places in each area (one request per area).
+  const focusType = focus ? typeForCuisine(focus) : undefined;
+  const focusRemaining = items.filter((i) => !answered.has(i.id) && inGenre(i, focus)).length;
+  const focusNext = focusType
+    ? data.areas.find((a) => !(data.focusFetched ?? []).includes(`${a.id}|${focusType}`))
+    : undefined;
+  const focusExhausted = !!focus && !focusNext;
+  useEffect(() => {
+    if (!enabled || !focusType || !focusNext || focusRemaining >= 6 || error || busy.current) return;
+    busy.current = true;
+    setLoadingMore(true);
+    const key = `${focusNext.id}|${focusType}`;
+    const done = (places: Restaurant[]) =>
+      setData((d) => ({ ...d, pool: merge(d, places), focusFetched: [...(d.focusFetched ?? []), key] }));
+    popularNearby(focusType, circleFor(focusNext.viewport), focusNext.viewport, focusNext)
+      .then(done, (e) => {
+        if (e instanceof PlacesError && e.status === 400) done([]);
+        else setError(e instanceof QuotaError ? e.message : `Couldn't load restaurants: ${(e as Error).message}`);
+      })
+      .finally(() => { busy.current = false; setLoadingMore(false); });
+  }, [enabled, focusType, focusNext, focusRemaining, error]);
+
   // Keep a few unanswered restaurants ready.
   useEffect(() => {
     if (enabled && data.areas.length && remaining < 6 && !exhausted && !error) loadMore();
@@ -143,7 +176,7 @@ export function useRestaurantSource(state: State, enabled: boolean) {
 
   return {
     items, byId, areas: data.areas, addArea, removeArea, search,
-    loadingMore, error, exhausted, clearError: () => setError(null),
+    loadingMore, error, exhausted, focusExhausted, clearError: () => setError(null),
   };
 }
 

@@ -9,6 +9,7 @@ export type Item = {
   paidImg?: boolean; // each image load costs money (Google photos): show it only on comparison cards
   lines: string[]; // extra details shown on the card
   short: string; // one-line summary for lists
+  genres?: string[]; // for genre rankings and focus
   link?: { label: string; url: string };
 };
 

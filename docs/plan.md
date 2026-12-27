@@ -32,6 +32,11 @@ Letterboxd has no open API (access is by application only), so this works throug
 - Public link to a list; then friends-only visibility.
 - Shareable top-10 image. Later: compare lists with a friend.
 
+## Genres (done for movies, books, restaurants: 2026-12-27)
+One main list per category. Users rank the genres themselves (Genres/Cuisines tab), "focus" the queue on a genre
+(restaurant focus fetches that cuisine from Google), and filter My list by genre. Next: artist genres (needs Deezer
+genre per artist in the data build), and tighter book genre mapping (some loose tags, e.g. Animal Farm → Poetry & drama).
+
 ## 5. Personalized queue order (slated, not started)
 Order the queue by "likely seen *and* likely to rank high" instead of popularity alone. Assessment (2026-12-10):
 - Movies: good fit (genres, directors, decade already in the data). Restaurants: cuisine/neighborhood only.
